@@ -1484,7 +1484,7 @@ func deviceTrustSettings(cap types.AuthPreference) webclient.DeviceTrustSettings
 // deviceTrustDisabled is used to set its namesake field in
 // [webclient.PingResponse.Auth].
 func deviceTrustDisabled(cap types.AuthPreference) bool {
-	return dtconfig.GetEffectiveMode(cap.GetDeviceTrust()) == constants.DeviceTrustModeOff
+	return dtconfig.GetEffectiveMode(cap.GetDeviceTrust()) == constants.DeviceTrustModeOptional
 }
 
 func getAuthSettings(ctx context.Context, authClient authclient.ClientI) (webclient.AuthenticationSettings, error) {

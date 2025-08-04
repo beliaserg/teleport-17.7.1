@@ -31,7 +31,7 @@ import (
 func GetEffectiveMode(dt *types.DeviceTrust) string {
 	// OSS doesn't support device trust.
 	if modules.GetModules().IsOSSBuild() {
-		return constants.DeviceTrustModeOff
+		return constants.DeviceTrustModeOptional
 	}
 
 	// Enterprise defaults to "optional".
