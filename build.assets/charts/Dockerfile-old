@@ -1,0 +1,20 @@
+FROM ubuntu:24.04
+
+RUN apt-get update && \
+    DEBIAN_FRONTEND=noninteractive apt-get upgrade -y && \
+    DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y ca-certificates dumb-init libelf1 libfido2-1 && \
+    DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y net-tools iputils-ping inetutils-telnet tcpdump busybox && \
+    busybox --install -s && \
+    update-ca-certificates && \
+    apt-get -y clean && \
+    rm -rf /var/lib/apt/lists/* && \
+    rm -rf /tmp/*
+
+COPY build/fdpass-teleport /usr/local/bin/
+COPY build/tbot /usr/local/bin/
+COPY build/tctl /usr/local/bin/
+COPY build/teleport /usr/local/bin/
+COPY build/teleport-update /usr/local/bin/
+COPY build/tsh /usr/local/bin/
+
+ENTRYPOINT ["/usr/bin/dumb-init", "teleport", "start", "-c", "/etc/teleport/teleport.yaml"]

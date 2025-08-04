@@ -1,0 +1,181 @@
+# build:
+#   tags:
+#     - teleport
+#   image: docker:git
+#   artifacts:
+#     untracked: true
+#   variables:
+#     DOCKER_DRIVER: "overlay2"
+#     DOCKER_TLS_CERTDIR: "/certs"
+#   services:
+#     - docker:dind
+#   script:
+#     - apk add --no-cache make
+#     - make build-teleport-oss
+
+# stages:
+#   - update
+#   - build-buldbox
+#   - build
+#   - publish
+
+include:
+  - project: 'ci-cd/templates'
+    ref: master
+    file: 'cis.gitlab-ci.yml'
+
+variables:
+  BUILDBOX_INTERNAL: harbor.sbereducation.site/library/teleport-buildbox:teleport17
+  BUILDBOX_BASE: "harbor.sbereducation.site/ghcr.io/gravitational/teleport-buildbox"
+  DOCKER_IMAGE: "harbor.sbereducation.site/library/teleport"
+  DOCKER_DRIVER: "overlay2"
+  # RUST_VERSION: "1.74.0"
+  DOCKER_TLS_CERTDIR: "/certs"
+  DOCKER_CERT_PATH: "/certs/client"
+  DOCKER_HOST: tcp://docker:2376
+  DOCKER_TLS_VERIFY: "1"
+  DRONE: "false"
+  ARCH: amd64
+  OS: linux
+  ADDFLAGS: -buildvcs=false
+  CACHE_DIR: .go/cache
+  GOCACHE: $CI_PROJECT_DIR/.go/cache
+  WEBASSETS_SKIP_BUILD: "0"
+  CI: 1
+
+.buildbox:
+  tags:
+    - teleport
+  image: $BUILDBOX_INTERNAL
+  services:
+    - name: docker:dind
+      alias: docker
+      # variables:
+      #   KUBERNETES_SERVICE_CPU_REQUEST: "2"
+      #   KUBERNETES_SERVICE_CPU_LIMIT: "4"
+      #   KUBERNETES_SERVICE_MEMORY_REQUEST: "8Gi"
+      #   KUBERNETES_SERVICE_MEMORY_LIMIT: "16Gi"
+  variables:
+    CACHE_DIR: .go/cache
+    GOCACHE: $CI_PROJECT_DIR/.go/cache
+    # KUBERNETES_CPU_REQUEST: "4"
+    # KUBERNETES_CPU_LIMIT: "8"
+    # KUBERNETES_MEMORY_REQUEST: "4Gi"
+    # KUBERNETES_MEMORY_LIMIT: "8Gi"
+  before_script:
+    - mkdir -p .go/cache
+    - export VERSION=$(make print-version)
+    - echo "VERSION=$VERSION"
+    # - yum install -y yum-utils
+    # - yum-config-manager --add-repo https://download.docker.com/linux/centos/docker-ce.repo
+    # - yum install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+    # - apt update
+    # - apt install -y apt-transport-https ca-certificates curl software-properties-common
+    # - curl -fsSL https://download.docker.com/linux/ubuntu/gpg | apt-key add -
+    # - add-apt-repository "deb [arch=amd64] https://download.docker.com/linux/ubuntu bionic stable"
+    # - apt update
+    # - apt install -y docker-ce
+    # - docker pull harbor.sbereducation.site/library/teleport-buildbox:teleport15-build
+  cache:
+    key: teleport-go-modules-cache
+    paths:
+      - .go
+      - node_modules
+    when: always
+    # policy: pull
+
+update:
+  image: harbor.sbereducation.site/library/deployer:1-0-0
+  stage: migrate
+  allow_failure: true
+  script:
+    - set -vx
+    - git config --global user.email "$GITLAB_USER_EMAIL"
+    - git config --global user.name "$GITLAB_USER_LOGIN"
+    - git clone https://github.com/gravitational/teleport.git /tmp/teleport
+    - cd /tmp/teleport
+    - |
+      get_latest_release() {
+        curl --silent "https://api.github.com/repos/$1/releases/latest" | # Get latest release from GitHub api
+          grep '"tag_name":' |                                            # Get tag line
+          sed -E 's/.*"([^"]+)".*/\1/'                                    # Pluck JSON value
+      }
+      export NEW_RELEASE_TAG=$(get_latest_release  "gravitational/teleport")
+    - git checkout $NEW_RELEASE_TAG
+    - git checkout -b $NEW_RELEASE_TAG
+    - echo $TELEPORT_PATCH | base64 -d > /tmp/sbo-teleport.patch
+    - git remote add gitlab https://gitlab-ci-token:${GITOPS_TOKEN}@$CI_SERVER_HOST/library/teleport.git
+    - git pull gitlab || true
+    - git am /tmp/sbo-teleport.patch  ## didnt work for v9 but work for v10
+    - git push --set-upstream gitlab refs/heads/$NEW_RELEASE_TAG
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH == "just-pipeline"'
+
+build-buldbox:
+  stage: build-app
+  allow_failure: true
+  extends:
+    - .buildbox
+  script:
+    - make -C build.assets buildbox VERSION=$VERSION BUILDBOX=$BUILDBOX GID=1000 UID=1000
+    - docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
+    - docker push $BUILDBOX
+  cache:
+    policy: pull-push # first job to cache go dependencies saves them for subsequent jobs
+  rules:
+    - if: '$CI_PIPELINE_SOURCE != "schedule" && $CI_COMMIT_BRANCH != "just-pipeline"'
+      when: manual
+# .test:
+#   stage: test
+#   extends:
+#     - .buildbox
+#   script:
+#     - make -C build.assets test VERSION=$VERSION BUILDBOX=$BUILDBOX
+
+# .integration-root:
+#   stage: test
+#   extends:
+#     - .buildbox
+#   script:
+#     - make -C build.assets integration-root VERSION=$VERSION BUILDBOX=$BUILDBOX
+
+build:
+  stage: build
+  extends:
+    - .buildbox
+  variables:
+    CI: "1"
+    GOMODCACHE: "$CI_PROJECT_DIR/.go/modcache"
+    GOCACHE: $CI_PROJECT_DIR/.go/cache
+  script:
+    - |
+      make full
+  artifacts:
+    untracked: false
+    paths:
+      - build
+  rules:
+    - if: '$CI_PIPELINE_SOURCE != "schedule" && $CI_COMMIT_BRANCH != "just-pipeline"'
+
+# publish:binaries:
+#   stage: publish
+#   extends:
+#     - .buildbox
+#     - .run_on_tag
+#   script:
+#     - make -C build.assets release-amd64 VERSION=$VERSION BUILDBOX=$BUILDBOX
+#   artifacts:
+#     untracked: true
+
+publish:docker:
+  stage: deploy
+  needs:
+    - build
+  extends:
+    - .buildbox
+  script:
+    - docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
+    - docker build -t $DOCKER_IMAGE:$CI_COMMIT_REF_NAME -t $DOCKER_IMAGE:$VERSION -f ./build.assets/charts/Dockerfile-old .
+    - docker push $DOCKER_IMAGE:$CI_COMMIT_REF_NAME
+  rules:
+    - if: '$CI_PIPELINE_SOURCE != "schedule" && $CI_COMMIT_BRANCH != "just-pipeline"'
