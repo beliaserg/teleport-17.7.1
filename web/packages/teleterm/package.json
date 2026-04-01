@@ -23,27 +23,27 @@
   "private": true,
   "homepage": "https://goteleport.com",
   "dependencies": {
-    "@grpc/grpc-js": "1.12.6",
+    "@grpc/grpc-js": "1.14.3",
     "@types/which": "^3.0.4",
-    "node-forge": "^1.3.1",
+    "node-forge": "^1.4.0",
     "node-pty": "1.1.0-beta14",
     "ring-buffer-ts": "^1.2.0",
     "split2": "4.2.0",
-    "strip-ansi": "^7.1.0",
-    "tar-fs": "^3.0.8",
+    "strip-ansi": "^7.2.0",
+    "tar-fs": "^3.1.2",
     "which": "^5.0.0",
-    "winston": "^3.17.0"
+    "winston": "^3.19.0"
   },
   "devDependencies": {
     "@electron/notarize": "^2.5.0",
     "@gravitational/build": "workspace:*",
     "@gravitational/design": "workspace:*",
     "@gravitational/shared": "workspace:*",
-    "@protobuf-ts/grpc-transport": "^2.9.4",
-    "@types/node-forge": "^1.3.11",
+    "@protobuf-ts/grpc-transport": "^2.11.1",
+    "@types/node-forge": "^1.3.14",
     "@types/tar-fs": "^2.0.4",
     "@types/whatwg-url": "^13.0.0",
-    "@xterm/addon-fit": "^0.10.0",
+    "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^5.5.0",
     "electron": "34.3.0",
     "electron-builder": "^25.1.8",
@@ -54,7 +54,7 @@
     "react-dnd-html5-backend": "^14.0.2",
     "whatwg-url": "^14.1.1",
     "zod": "^3.24.2",
-    "zod-to-json-schema": "^3.24.3"
+    "zod-to-json-schema": "^3.25.2"
   },
   "productName": "Teleport Connect"
 }
